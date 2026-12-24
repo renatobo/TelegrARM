@@ -30,7 +30,7 @@ Guidance for coding agents working in this repository.
 ## Environment and Compatibility
 
 - WordPress: `7.0+`
-- PHP: `8.0+`
+- PHP: `8.4+`
 - Dependency: ARMember plugin must be installed/active.
 
 ## Implementation Rules
@@ -64,9 +64,9 @@ Guidance for coding agents working in this repository.
 
 ## Validation Checklist
 
-- Settings page loads and saves correctly.
+- Settings → TelegrARM loads and saves correctly. The Plugins-row Settings link opens the same screen.
 - Notifications send for enabled events only.
-- Telegram bot token and channel IDs are used from options.
+- Preserve destination verification and retry deadlines. Keep bot tokens and raw channel IDs out of stored jobs.
 - No PHP warnings/notices in typical flows.
 - Static analysis passes (`psalm`).
 - GitHub Release publishing still works for both explicit release paths.

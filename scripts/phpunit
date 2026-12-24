@@ -4,8 +4,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TOOLS_DIR="$ROOT_DIR/.tools/phpunit"
-PHPUNIT_PHAR="$TOOLS_DIR/phpunit.phar"
-PHPUNIT_URL="https://phar.phpunit.de/phpunit-9.phar"
+PHPUNIT_PHAR="$TOOLS_DIR/phpunit-13.phar"
+PHPUNIT_URL="https://phar.phpunit.de/phpunit-13.phar"
 
 mkdir -p "$TOOLS_DIR"
 

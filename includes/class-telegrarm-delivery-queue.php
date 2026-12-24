@@ -105,6 +105,12 @@ final class TelegrARM_Delivery_Queue {
 			return false;
 		}
 
+		$channel = TelegrARM_Config::get_channel_id( $payload['target'] );
+		if ( '' === $channel ) {
+			return false;
+		}
+		$payload['destination'] = wp_hash( $channel );
+
 		$dedupe_key = 'telegrarm_delivery_' . md5( http_build_query( $payload, '', '&', PHP_QUERY_RFC3986 ) );
 
 		if ( get_transient( $dedupe_key ) ) {
@@ -153,24 +159,18 @@ final class TelegrARM_Delivery_Queue {
 
 		self::remember( $ticket, $payload );
 
-		if ( false !== wp_schedule_single_event( (int) $timestamp, self::HOOK, array( $ticket ) ) ) {
+		if ( true === wp_schedule_single_event( (int) $timestamp, self::HOOK, array( $ticket ) ) ) {
 			return true;
 		}
 
-		if ( $is_new_ticket ) {
-			TelegrARM_Debug_Logger::log( 'Telegram delivery could not be scheduled; stored payload discarded.' );
-			self::forget( $ticket );
-			return false;
+		if ( ! $is_new_ticket && false !== wp_next_scheduled( self::HOOK, array( $ticket ) ) ) {
+			return true;
 		}
 
-		// A reused ticket was refused as a duplicate, so an equivalent event is
-		// already scheduled. Keep the payload: deleting it would strand that event.
-		TelegrARM_Debug_Logger::log(
-			'Telegram delivery reschedule refused as duplicate; stored payload retained.',
-			array( 'target' => $payload['target'] )
-		);
-
-		return true;
+		TelegrARM_Debug_Logger::log( 'Scheduling failed without a pending delivery.' );
+		self::forget( $ticket );
+		self::abandoned( $payload, array( 'reason' => 'schedule_failed' ) );
+		return false;
 	}
 
 	/**
@@ -283,15 +283,23 @@ final class TelegrARM_Delivery_Queue {
 
 		$channel_id = TelegrARM_Config::get_channel_id( $payload['target'] );
 
-		if ( '' === $channel_id ) {
-			TelegrARM_Debug_Logger::log( 'Queued delivery skipped: channel is not configured.', array( 'target' => $payload['target'] ) );
+		// Older tickets have no trustworthy record of their intended recipient.
+		if ( '' === $channel_id || ! hash_equals( wp_hash( $channel_id ), $payload['destination'] ) ) {
+			TelegrARM_Debug_Logger::log(
+				'Queued delivery dropped: destination could not be verified.',
+				array(
+					'method' => $payload['method'],
+					'target' => $payload['target'],
+				)
+			);
 			self::forget( $ticket );
+			self::abandoned( $payload, array( 'reason' => 'destination_unverified' ) );
 			return;
 		}
 
 		$rate_key  = 'telegrarm_rate_' . md5( $channel_id );
 		$last_send = (int) get_transient( $rate_key );
-		$next_slot = $last_send + self::MIN_SEND_INTERVAL;
+		$next_slot = max( $last_send + self::MIN_SEND_INTERVAL, $payload['not_before'] );
 
 		if ( $next_slot > time() ) {
 			self::schedule( $payload, $next_slot, $ticket );
@@ -375,7 +383,22 @@ final class TelegrARM_Delivery_Queue {
 		$delay = isset( $details['retry_after'] ) && null !== $details['retry_after'] && 0 < $details['retry_after']
 			? (int) $details['retry_after']
 			: 5 * $payload['attempt'];
-		self::schedule( $payload, time() + min( 300, max( 1, $delay ) ), $ticket );
+		if ( $delay >= self::TICKET_TTL ) {
+			TelegrARM_Debug_Logger::log(
+				'Telegram delivery abandoned: retry delay exceeds the delivery lifetime.',
+				array(
+					'attempt'     => $payload['attempt'],
+					'method'      => $payload['method'],
+					'target'      => $payload['target'],
+					'retry_after' => $delay,
+				)
+			);
+			self::forget( $ticket );
+			self::abandoned( $payload, $details );
+			return;
+		}
+		$payload['not_before'] = time() + $delay;
+		self::schedule( $payload, $payload['not_before'], $ticket );
 	}
 
 	/**
@@ -455,10 +478,12 @@ final class TelegrARM_Delivery_Queue {
 		}
 
 		return array(
-			'method'  => $method,
-			'target'  => $target,
-			'body'    => $sanitized_body,
-			'attempt' => isset( $payload['attempt'] ) ? min( self::MAX_ATTEMPTS, max( 0, (int) $payload['attempt'] ) ) : 0,
+			'method'      => $method,
+			'target'      => $target,
+			'body'        => $sanitized_body,
+			'destination' => isset( $payload['destination'] ) && is_string( $payload['destination'] ) ? $payload['destination'] : '',
+			'not_before'  => isset( $payload['not_before'] ) && is_int( $payload['not_before'] ) ? $payload['not_before'] : 0,
+			'attempt'     => isset( $payload['attempt'] ) ? min( self::MAX_ATTEMPTS, max( 0, (int) $payload['attempt'] ) ) : 0,
 		);
 	}
 }

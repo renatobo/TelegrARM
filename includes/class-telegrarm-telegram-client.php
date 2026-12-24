@@ -103,7 +103,7 @@ final class TelegrARM_Telegram_Client {
 		}
 
 		if ( isset( $decoded['parameters']['retry_after'] ) && is_scalar( $decoded['parameters']['retry_after'] ) ) {
-			$details['retry_after'] = min( 300, max( 1, (int) $decoded['parameters']['retry_after'] ) );
+			$details['retry_after'] = max( 1, (int) $decoded['parameters']['retry_after'] );
 		}
 
 		return $details;

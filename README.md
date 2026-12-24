@@ -1,6 +1,7 @@
 # TelegrARM
-[![WordPress](https://img.shields.io/badge/WordPress-7.0%2B-21759b)](https://wordpress.org/)
-[![PHP](https://img.shields.io/badge/PHP-8.0%2B-777bb4)](https://www.php.net/)
+[![WordPress](https://img.shields.io/badge/WordPress-7.2%2B-21759b)](https://wordpress.org/)
+[![Tested up to](https://img.shields.io/badge/Tested%20up%20to-7.2-21759B?logo=wordpress&logoColor=white)](https://wordpress.org/)
+[![PHP](https://img.shields.io/badge/PHP-8.4%2B-777bb4)](https://www.php.net/)
 [![Release](https://img.shields.io/github/v/release/renatobo/TelegrARM?label=release)](https://github.com/renatobo/TelegrARM/releases)
 [![Psalm](https://github.com/renatobo/TelegrARM/actions/workflows/psalm.yml/badge.svg?branch=main)](https://github.com/renatobo/TelegrARM/actions/workflows/psalm.yml)
 [![License: GPL v2 or later](https://img.shields.io/badge/License-GPL%20v2%20or%20later-blue.svg)](https://www.gnu.org/licenses/gpl-2.0.html)
@@ -31,8 +32,8 @@ If you already use ARMember and Telegram internally, TelegrARM provides a simple
 
 ## Requirements
 
-- WordPress `7.0+`
-- PHP `8.0+`
+- WordPress `7.2+`
+- PHP `8.4+`
 - ARMember installed and active
 - A Telegram bot token
 - Telegram channel/group/chat IDs where the bot can post
@@ -68,7 +69,8 @@ Reference: [Telegram Bot documentation](https://core.telegram.org/bots/tutorial#
 TelegrARM connects to the Telegram Bot API when enabled ARMember events fire.
 
 - Data sent to Telegram includes the configured destination chat ID, notification text built from mapped ARMember profile fields, and optional contact data when contact sending is enabled.
-- Event payloads are stored temporarily in the WordPress scheduled-event queue until delivery succeeds or bounded retries are exhausted; bot tokens are resolved only when a queued event is processed and are never stored in queue payloads.
+- WP-Cron stores only a ticket. A non-autoloaded option holds the member data and a keyed fingerprint of the destination. Changing chats or rotating WordPress salts discards pending messages. Legacy jobs without fingerprints are also discarded. Bot tokens are resolved at delivery.
+- A Telegram retry delay of three days or longer ends delivery because it exceeds the ticket lifetime. Shorter delays are honored in full.
 - Telegram terms of service: [telegram.org/tos](https://telegram.org/tos)
 - Telegram privacy policy: [telegram.org/privacy](https://telegram.org/privacy)
 
@@ -105,7 +107,7 @@ Special handling already included:
 | `telegrarm_message_text` | filter | `$message, $target, $user_id, $values` | Change the Telegram HTML message before it is queued. It is sent with `parse_mode` HTML, so escape anything you add |
 | `telegrarm_should_enqueue` | filter | `$should_enqueue, $method, $target, $body` | Return `false` to skip a delivery |
 | `telegrarm_delivery_sent` | action | `$method, $target` | Telegram accepted a queued delivery |
-| `telegrarm_delivery_abandoned` | action | `$method, $target, $details` | A delivery was rejected or ran out of retries |
+| `telegrarm_delivery_abandoned` | action | `$method, $target, $details` | Rejection, exhausted retries, or a local reason of `schedule_failed` or `destination_unverified` |
 
 `$target` is `new-user` or `profile`. `$method` is `sendMessage` or `sendContact`.
 
@@ -167,11 +169,11 @@ Please review [SECURITY.md](./SECURITY.md) for vulnerability reporting and harde
 
 ### CI
 
-- Psalm static analysis workflow on push/PR to `main`
+- Psalm 7.51.0 on PHP 8.6 via `./scripts/psalm` on push/PR to `main`
 - Repo-managed CodeQL workflow on push/PR to `main` plus a weekly schedule
 - Manual release workflow for explicit GitHub Actions-driven releases
 - Release ZIP workflow for `v*` tags
-- PHPUnit matrix on PHP 8.0, 8.2, and 8.5
+- PHPUnit matrix on PHP 8.4, 8.5, and 8.6
 - WordPress Coding Standards, ShellCheck, and release-package validation
 
 ## License
@@ -181,3 +183,7 @@ GPL-2.0-or-later. See [LICENSE](./LICENSE).
 ## Author
 
 Renato Bonomini ([renatobo](https://github.com/renatobo))
+
+## WordPress 7.2 compatibility
+
+Verified plugin activation, the Settings entry, the Plugins screen link and queue behavior with intercepted HTTP. See [compatibility details](COMPATIBILITY.md) for the earlier ARMember review.

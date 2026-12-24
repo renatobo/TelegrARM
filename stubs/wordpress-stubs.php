@@ -160,7 +160,10 @@ function sanitize_textarea_field(string $str): string {
 function wp_remote_post(string $url, array $args = array()) {
     $GLOBALS['telegrarm_test_remote_requests'][] = array('url' => $url, 'args' => $args);
 
-    return isset($GLOBALS['telegrarm_test_remote_response']) ? $GLOBALS['telegrarm_test_remote_response'] : array();
+    // Telegram's success envelope by default, so a test that never sets a response exercises the sent path.
+    return isset($GLOBALS['telegrarm_test_remote_response'])
+        ? $GLOBALS['telegrarm_test_remote_response']
+        : array('response' => array('code' => 200), 'body' => '{"ok":true}');
 }
 
 /**
@@ -477,4 +480,10 @@ function add_options_page(
     callable|string $callback = ''
 ): string|false {
     return $menu_slug;
+}
+
+function wp_hash(string $data): string {
+    static $salt;
+    $salt ??= random_bytes(32);
+    return hash_hmac('sha256', $data, $salt);
 }
