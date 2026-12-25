@@ -64,6 +64,7 @@ final class DeliveryTest extends TestCase {
                 'method'  => 'sendMessage',
                 'target'  => 'profile',
                 'body'    => array('text' => 'paced', 'parse_mode' => 'HTML'),
+                'destination' => wp_hash($GLOBALS['telegrarm_test_options']['telegram_channel_id_updates']),
                 'attempt' => 0,
             )
         );
@@ -76,7 +77,7 @@ final class DeliveryTest extends TestCase {
         );
     }
 
-    public function test_telegram_429_response_exposes_bounded_retry_delay(): void {
+    public function test_telegram_429_response_preserves_retry_delay(): void {
         $response = array(
             'response' => array('code' => 429),
             'body' => wp_json_encode(
@@ -93,7 +94,7 @@ final class DeliveryTest extends TestCase {
 
         $this->assertSame(429, $details['status_code']);
         $this->assertFalse($details['ok']);
-        $this->assertSame(300, $details['retry_after']);
+        $this->assertSame(999, $details['retry_after']);
     }
 
     public function test_payload_survives_an_object_cache_flush(): void {
@@ -109,6 +110,7 @@ final class DeliveryTest extends TestCase {
 
         $this->assertCount(1, $GLOBALS['telegrarm_test_remote_requests']);
         $this->assertArrayNotHasKey($ticket, $GLOBALS['telegrarm_test_options']);
+        $this->assertContains('telegrarm_delivery_sent', array_column($GLOBALS['telegrarm_test_actions'], 'hook'));
     }
 
     public function test_expired_payload_is_dropped_and_not_sent(): void {
@@ -158,7 +160,7 @@ final class DeliveryTest extends TestCase {
         $this->assertArrayNotHasKey($stale, $GLOBALS['telegrarm_test_options']);
     }
 
-    public function test_legacy_transient_payloads_still_deliver(): void {
+    public function test_legacy_transient_payloads_are_discarded(): void {
         $ticket = TelegrARM_Delivery_Queue::TICKET_PREFIX . 'legacy';
 
         $GLOBALS['telegrarm_test_transients'][$ticket] = array(
@@ -170,6 +172,85 @@ final class DeliveryTest extends TestCase {
 
         TelegrARM_Delivery_Queue::process($ticket);
 
+        $this->assertCount(0, $GLOBALS['telegrarm_test_remote_requests']);
+        $this->assertArrayNotHasKey($ticket, $GLOBALS['telegrarm_test_transients']);
+    }
+
+    private function pending_ticket(): string {
+        TelegrARM_Delivery_Queue::enqueue('sendMessage', 'profile', array('text' => 'private'));
+        $event = array_shift($GLOBALS['telegrarm_test_scheduled_events']);
+        return $event['args'][0];
+    }
+
+    public function test_changed_destination_discards_ticket(): void {
+        $ticket = $this->pending_ticket();
+        $GLOBALS['telegrarm_test_options']['telegram_channel_id_updates'] = '-1009999999999';
+        TelegrARM_Delivery_Queue::process($ticket);
+        $this->assertEmpty($GLOBALS['telegrarm_test_remote_requests']);
+        $this->assertArrayNotHasKey($ticket, $GLOBALS['telegrarm_test_options']);
+    }
+
+    /** Run a callback with debug logging on and return what it wrote to the error log. */
+    private function debug_log(callable $run): string {
+        $file     = (string) tempnam(sys_get_temp_dir(), 'telegrarm');
+        $previous = (string) ini_set('error_log', $file);
+        $GLOBALS['telegrarm_test_options']['telegrarm_debug_logging'] = true;
+        try {
+            $run();
+            return (string) file_get_contents($file);
+        } finally {
+            ini_set('error_log', $previous);
+            unlink($file);
+        }
+    }
+
+    public function test_unverified_destination_drop_is_logged_and_announced(): void {
+        $ticket = $this->pending_ticket();
+        $GLOBALS['telegrarm_test_options']['telegram_channel_id_updates'] = '-1009999999999';
+        $log = $this->debug_log(static function () use ($ticket): void {
+            TelegrARM_Delivery_Queue::process($ticket);
+        });
+        $this->assertStringContainsString('destination could not be verified', $log);
+        $this->assertStringNotContainsString('-1009999999999', $log);
+        $this->assertSame('destination_unverified', $GLOBALS['telegrarm_test_actions'][0]['args'][2]['reason']);
+    }
+
+    public function test_retry_delay_past_the_lifetime_is_logged_and_abandoned(): void {
+        $ticket = $this->pending_ticket();
+        $GLOBALS['telegrarm_test_remote_response'] = array(
+            'response' => array('code' => 429),
+            'body' => wp_json_encode(array('ok' => false, 'parameters' => array('retry_after' => TelegrARM_Delivery_Queue::TICKET_TTL))),
+        );
+        $log = $this->debug_log(static function () use ($ticket): void {
+            TelegrARM_Delivery_Queue::process($ticket);
+        });
+        unset($GLOBALS['telegrarm_test_remote_response']);
+        $this->assertStringContainsString('retry delay exceeds the delivery lifetime', $log);
+        $this->assertArrayNotHasKey($ticket, $GLOBALS['telegrarm_test_options']);
+        $this->assertEmpty($GLOBALS['telegrarm_test_scheduled_events']);
+        $this->assertSame('telegrarm_delivery_abandoned', $GLOBALS['telegrarm_test_actions'][0]['hook']);
+    }
+
+    public function test_failed_reschedule_without_live_event_discards_ticket(): void {
+        $ticket = $this->pending_ticket();
+        $GLOBALS['telegrarm_test_schedule_refused'] = true;
+        $GLOBALS['telegrarm_test_transients']['telegrarm_rate_' . md5('-1001234567890')] = time();
+        TelegrARM_Delivery_Queue::process($ticket);
+        $this->assertArrayNotHasKey($ticket, $GLOBALS['telegrarm_test_options']);
+        $this->assertSame('telegrarm_delivery_abandoned', $GLOBALS['telegrarm_test_actions'][0]['hook']);
+    }
+
+    public function test_retry_waits_for_the_full_delay_even_on_early_callback(): void {
+        $ticket = $this->pending_ticket();
+        $GLOBALS['telegrarm_test_remote_response'] = array(
+            'response' => array('code' => 429),
+            'body' => wp_json_encode(array('ok' => false, 'parameters' => array('retry_after' => 999))),
+        );
+        $earliest = time() + 999;
+        TelegrARM_Delivery_Queue::process($ticket);
+        unset($GLOBALS['telegrarm_test_remote_response']);
+        $this->assertGreaterThanOrEqual($earliest, $GLOBALS['telegrarm_test_scheduled_events'][0]['timestamp']);
+        TelegrARM_Delivery_Queue::process($ticket);
         $this->assertCount(1, $GLOBALS['telegrarm_test_remote_requests']);
     }
 
@@ -225,6 +306,7 @@ final class DeliveryTest extends TestCase {
                 'method'  => 'sendMessage',
                 'target'  => 'profile',
                 'body'    => array('text' => 'sent', 'parse_mode' => 'HTML'),
+                'destination' => wp_hash($GLOBALS['telegrarm_test_options']['telegram_channel_id_updates']),
                 'attempt' => 0,
             )
         );

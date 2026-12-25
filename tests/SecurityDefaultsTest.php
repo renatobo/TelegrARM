@@ -1,16 +1,15 @@
 <?php
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class SecurityDefaultsTest extends TestCase {
-    /**
-     * @dataProvider sensitiveMetaKeyProvider
-     */
+    #[DataProvider('sensitiveMetaKeyProvider')]
     public function test_sensitive_meta_keys_are_never_discoverable(string $key): void {
         $this->assertFalse(telegrarm_should_include_discovered_metakey($key));
     }
 
-    public function sensitiveMetaKeyProvider(): array {
+    public static function sensitiveMetaKeyProvider(): array {
         return array(
             'password'     => array('password'),
             'api token'    => array('custom_api_token'),
@@ -83,14 +82,12 @@ final class SecurityDefaultsTest extends TestCase {
         $_POST = array();
     }
 
-    /**
-     * @dataProvider credentialKeyProvider
-     */
+    #[DataProvider('credentialKeyProvider')]
     public function test_credential_keys_are_flagged_sensitive(string $key): void {
         $this->assertTrue(TelegrARM_Message_Formatter::is_sensitive_key($key));
     }
 
-    public function credentialKeyProvider(): array {
+    public static function credentialKeyProvider(): array {
         return array(
             'user_pass'           => array('user_pass'),
             'uppercase'           => array('USER_PASS'),
@@ -104,14 +101,12 @@ final class SecurityDefaultsTest extends TestCase {
         );
     }
 
-    /**
-     * @dataProvider publicKeyProvider
-     */
+    #[DataProvider('publicKeyProvider')]
     public function test_public_profile_keys_are_not_flagged(string $key): void {
         $this->assertFalse(TelegrARM_Message_Formatter::is_sensitive_key($key));
     }
 
-    public function publicKeyProvider(): array {
+    public static function publicKeyProvider(): array {
         return array(
             'first_name' => array('first_name'),
             'user_email' => array('user_email'),

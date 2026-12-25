@@ -38,7 +38,7 @@ TelegrARM/
 ## Technical Requirements
 
 - **WordPress:** 7.0+
-- **PHP:** 8.0+ (tested up to PHP 8.5)
+- **PHP:** 8.4+ (tested up to PHP 8.6)
 - **Dependencies:** ARMember plugin
 - **External Services:** Telegram Bot API
 
@@ -47,7 +47,7 @@ TelegrARM/
 No `composer.json` or `vendor/`. Tooling is phars in gitignored `.tools/`, run via wrappers that need `chmod +x` on first use:
 
 - `./scripts/phpunit` - unit tests
-- `./scripts/psalm` - static analysis (must report "No errors found")
+- `./scripts/psalm` - checksum-verified Psalm 7.51.0 on PHP 8.6 (must report "No errors found")
 - `phpcs --standard=phpcs.xml.dist` - not vendored; `composer global require wp-coding-standards/wpcs dealerdirect/phpcodesniffer-composer-installer` first
 - `shellcheck build.sh release.sh scripts/*` - matches the shellcheck CI job
 - `./build.sh && ./scripts/validate-package <zip>` - matches the package CI job
@@ -67,11 +67,11 @@ Each notification type is implemented in a separate file and loaded only when en
 
 Do not move payloads back to transients. With a persistent object cache a transient is volatile while the cron entry is DB-durable, so a `wp_cache_flush()` between enqueue and delivery loses the message silently. Options do not self-expire, hence the explicit `expires` field and the daily `telegrarm_cleanup_deliveries` GC event.
 
-`schedule()` reuses the same ticket on the pacing and retry paths. `wp_schedule_single_event()` refuses a duplicate hook+args pair within ten minutes, so only discard a stored payload when the ticket was freshly minted; discarding on a reused ticket strands a live event.
+`schedule()` reuses the same ticket on the pacing and retry paths. `wp_schedule_single_event()` refuses a duplicate hook+args pair within ten minutes, so retain a refused retry only when the exact ticket still has a scheduled event. Preserve the destination fingerprint and not_before timestamp on every retry.
 
 Delivery still depends on WP-Cron, which only runs on visitor requests. `TICKET_TTL` is the loss horizon on a quiet site.
 
-`process()` also accepts a legacy inline array (pre-1.0.1) and reads a legacy transient (pre-1.1.2).
+`process()` discards legacy jobs without a destination fingerprint.
 
 ## WordPress Integration Points
 

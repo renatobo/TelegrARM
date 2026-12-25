@@ -1,12 +1,12 @@
 === TelegrARM ===
 Contributors: renatobo
 Tags: telegram, armember, notifications, integration
-Requires at least: 7.0
-Tested up to: 7.0.3
-Requires PHP: 8.0
+Requires at least: 7.2
+Tested up to: 7.2
+Requires PHP: 8.4
 Requires Plugins: armember-membership
-Stable tag: 1.1.3
-Version: 1.1.3
+Stable tag: 1.2.0
+Version: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -69,6 +69,13 @@ Yes. Enable **Send contact on new user registration?**, then configure the phone
 Yes. TelegrARM sends requests to the Telegram Bot API when enabled events fire. Review Telegram's terms at https://telegram.org/tos and privacy policy at https://telegram.org/privacy.
 
 == Changelog ==
+
+= 1.2.0 =
+* Requires WordPress 7.2 and PHP 8.4. Sites on older versions keep the previous release.
+* Drop pending notifications when the original chat cannot be verified, including legacy jobs without a destination fingerprint. Honor Telegram retry delays and report scheduling failures.
+* Declare WordPress 7.2 compatibility.
+* Verify the Settings menu and Plugins-screen Settings link on WordPress 7.2.
+* Write a debug log entry when a notification is dropped for an unverified destination or for a retry delay longer than the delivery lifetime.
 
 = 1.1.3 =
 - Fixed profile-update notifications never firing on ARMember Lite, which does not fire `arm_update_profile_external`.
@@ -174,6 +181,9 @@ Yes. TelegrARM sends requests to the Telegram Bot API when enabled events fire. 
 
 == Upgrade Notice ==
 
+= 1.2.0 =
+Declares WordPress 7.2 compatibility. Notifications still queued by an earlier version are discarded on their first run, because their destination chat cannot be verified. The queue normally drains within minutes; update when no notification is pending. Requires WordPress 7.2 and PHP 8.4.
+
 = 1.1.3 =
 Profile-update notifications now work on ARMember Lite. Also fixes messages silently dropped on fields containing entities like `&nbsp;` and shows checkbox fields correctly. Credential keys are now refused in the field mapping. No settings or data migration.
 
@@ -181,7 +191,7 @@ Profile-update notifications now work on ARMember Lite. Also fixes messages sile
 Reliability fix release for sites running a persistent object cache, where queued notifications could be lost before WP-Cron delivered them. No settings or data changes, and deliveries queued by earlier versions are processed without migration.
 
 = 1.1.1 =
-ARMember is now a hard requirement: TelegrARM cannot be activated unless a plugin folder named armember-membership is installed and active. Existing ARMember Lite sites are unaffected. Sites running ARMember Premium from CodeCanyon, or installing ARMember for the first time, cannot satisfy this dependency and should stay on 1.1.0.
+ARMember is now a hard requirement: TelegrARM cannot be activated unless a plugin folder named armember-membership is installed and active. Existing ARMember Lite sites are unaffected. ARMember Premium installs and requires ARMember Lite, so Premium sites satisfy this dependency as long as Lite stays active.
 
 = 1.1.0 =
 Requires WordPress 7.0 or later. Sites on an older WordPress will not be offered this update and should stay on 1.0.1. No settings or data changes.

@@ -4,7 +4,7 @@ TelegrARM 1.0.0 preserves all existing WordPress option names and ARMember hook 
 
 ## Before upgrading
 
-1. Confirm the site runs WordPress 7.0 or later and PHP 8.0 or later.
+1. Confirm the site runs WordPress 7.2 or later and PHP 8.4 or later.
 2. Confirm ARMember is installed and active.
 3. Take a database backup and a copy of the current TelegrARM plugin directory.
 4. Record the enabled event toggles, destination chat IDs, contact settings, and field mapping JSON from **Settings > TelegrARM**.
@@ -44,6 +44,12 @@ TelegrARM 1.0.0 preserves all existing WordPress option names and ARMember hook 
 - `TELEGRARM_BOT_TOKEN` and the `telegrarm_bot_token` filter can supply the runtime token without database storage.
 - Bot token, channel ID, and international dialing-code validation are stricter.
 - Test-message diagnostics no longer return the raw Telegram response body.
+
+## Behavior changes in 1.2.0
+
+- Telegram 429 `retry_after` values are honored in full. A delay longer than the three-day delivery lifetime abandons the notification.
+- A queued notification is sent only when its recorded destination still matches the configured chat. Notifications queued by 1.1.3 or earlier carry no recorded destination and are discarded on their first run. Update when no notification is pending.
+- Both cases fire `telegrarm_delivery_abandoned` and write a debug log entry when debug logging is enabled.
 
 ## Compatibility notes
 
